@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://raw.githubusercontent.com/Bald-Potato/MistWallpaper/">
+<title>雾景</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#a0e3d8;--line:#35414a;--dim:#a1afb9}
+body{margin:0;background:radial-gradient(ellipse at 30% 0%,#203039,transparent 58%),#12181e;color:#eef3f6;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;user-select:none;min-height:100vh}
+main{max-width:1100px;margin:auto;padding:23px 30px 18px}
+header,section,footer,.row,.actions,label{display:flex;align-items:center;gap:12px}
+header{margin-bottom:20px}
+svg{width:37px;height:37px}
+b{font-size:21px;letter-spacing:3px}small{font-size:12px;letter-spacing:1px;color:var(--dim)}
+.grow{flex:1}
+button,select{border:1px solid var(--line);border-radius:8px;color:#e3eaed;background:#242e36;font:inherit;font-size:13px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+button:hover,select:hover{background:#37464e;border-color:#607278}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;pointer-events:none}
+button.primary{color:#102522;background:var(--a);border-color:transparent;font-weight:600}
+.primary:hover{background:#c4f6ed}
+#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article{border-radius:15px;overflow:hidden;background:#1f282f;border:1px solid var(--line)}
+article.active{border-color:var(--a)}
+figure{margin:0;position:relative;aspect-ratio:2.16;background:#162127;overflow:hidden}
+img{width:100%;height:100%;object-fit:cover}
+.tag{position:absolute;left:12px;top:12px;background:#102027de;color:var(--a);padding:4px 10px;border-radius:20px;font-size:12px}
+.info{padding:14px 16px 16px}
+h2{font-size:17px;font-weight:600;margin:0}
+.desc{color:var(--dim);font-size:13px;margin:6px 0 15px}
+.actions{gap:6px;min-height:36px;flex-wrap:wrap}.actions button{padding:8px 11px}
+.actions span{font-size:12px;color:var(--dim)}
+.remove{background:none;border:none;color:#a7b5be;padding:7px}
+.remove:hover{color:#ffc7be;background:#382c2e}
+section{margin-top:20px;border-top:1px solid var(--line);padding:17px 0;gap:20px;flex-wrap:wrap}
+label{cursor:pointer;gap:7px;font-size:13px;color:#cfdbe1}
+input{width:16px;height:16px;margin:0;accent-color:var(--a)}
+select{padding:6px 7px}
+#status{border-radius:10px;background:#1d292f;padding:12px 14px;display:flex;align-items:center;gap:10px;line-height:1.55;color:#cee4e6;font-size:13px;min-height:48px}
+#status:before{content:'';border-radius:50%;background:var(--a);height:7px;width:7px;flex-shrink:0}
+#status.wait:before{background:#f4c27d}
+#notice{color:#f4d0a6;margin:8px 0 0;font-size:13px}
+#notice:empty{display:none}
+footer{padding-top:14px;color:var(--dim);font-size:12px}
+footer button{padding:4px 8px;font-size:12px;border-color:transparent;background:none;color:#c7d7de}
+@media(max-width:680px){#list{grid-template-columns:1fr}main{padding:18px}small{display:none}section{gap:14px}footer{flex-wrap:wrap}}
+</style>
+<main>
+<header>
+<svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#a0e3d8"/><circle cx="27" cy="12" r="4" fill="#254047"/><path d="M5 23 16 12l12 11M5 27h30M12 32h17" stroke="#254047" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<b>雾景</b><small>MIST WALLPAPER</small><span class="grow"></span>
+<button id="sync" onclick="send('sync')">检查新壁纸</button>
+</header>
+<div id="list"></div>
+<section>
+<label>帧率<select id="fps" onchange="send('fps '+this.value)"><option>15</option><option>30</option><option>60</option></select></label>
+<label>构图<select id="fit" onchange="send('fit')"><option>完整显示</option><option>铺满屏幕</option></select></label>
+<label><input type="checkbox" id="mouse" onchange="send('mouse')">鼠标交互</label>
+<label><input type="checkbox" id="auto" onchange="send('auto')">全屏时暂停</label>
+<span class="grow"></span><button id="pause" onclick="send('pause')">暂停</button>
+</section>
+<div id="status" role="status">正在读取本地壁纸…</div>
+<div id="notice" role="alert"></div>
+<footer>主显示器 · 播放时关闭窗口会收起到托盘<span class="grow"></span><button onclick="send('folder')">本地文件</button><button onclick="send('repo')">GitHub ↗</button><button onclick="send('quit')">退出雾景</button></footer>
+</main>
+<script>
+const covers=/*COVERS*/{};
+const $=id=>document.getElementById(id);
+const send=cmd=>chrome.webview.postMessage(cmd);
+const desc={ramona:'风吹发梢，光点随鼠标移动',tawi:'轻移鼠标，拨动流淌的墨色'};
+function button(row,title,cmd,disabled,cls=''){
+ const b=document.createElement('button');b.textContent=title;b.className=cls;b.disabled=disabled;
+ b.onclick=()=>send(cmd);row.append(b);
+}
+let last='';
+function render(s){
+ $('status').textContent=s.status;$('status').className=s.wait?'wait':'';
+ $('notice').textContent=s.note;
+ $('fps').value=s.fps;$('fit').selectedIndex=+s.fill;$('mouse').checked=s.mouse;$('auto').checked=s.auto;
+ $('pause').disabled=!s.preview&&(!s.active||s.wait);$('pause').textContent=s.paused?'继续':'暂停';
+ $('sync').disabled=!!s.busy;$('sync').textContent=s.busy==='sync'?'正在检查…':'检查新壁纸';
+ const key=JSON.stringify([s.active,s.wait,s.busy,s.items]);
+ if(last===key)return;last=key;
+ $('list').replaceChildren();
+ for(const w of s.items){
+  const card=document.createElement('article'),active=s.active===w.id;
+  card.className=active?'active':'';
+  card.innerHTML='<figure><img alt=""><span class="tag"></span></figure><div class="info"><div class="row"><h2></h2></div><div class="desc"></div><div class="actions"><span class="grow"></span></div></div>';
+  const q=sel=>card.querySelector(sel);
+  q('img').src=covers[w.id]||'https://raw.githubusercontent.com/Bald-Potato/MistWallpaper/main/covers/'+w.id+'.'+w.ext;
+  q('h2').textContent=w.title;
+  q('.tag').textContent=active?(s.wait?'等待接管':'已选择'):w.update?'有更新':w.local?'已下载':'可下载';
+  q('.desc').textContent=desc[w.id]||'交互动态壁纸';
+  const actions=q('.actions');
+  q('.grow').textContent=w.id===s.busy?'下载中…':(w.bytes/1048576).toFixed(1)+' MiB';
+  if(w.local&&!active)button(actions,'移除','remove '+w.id,!!s.busy,'remove');
+  if(w.local)button(actions,'预览','preview '+w.id,false);
+  if(w.update||!w.local)button(actions,w.local?'更新':'下载','get '+w.id,!!s.busy,w.local?'':'primary');
+  if(w.local)button(actions,active?'停用':'应用','use '+w.id,false,active?'':'primary');
+  $('list').append(card);
+ }
+}
+chrome.webview.addEventListener('message',e=>render(e.data));
+send('ready');
+</script>
+</html>
