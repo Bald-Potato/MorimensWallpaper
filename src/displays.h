@@ -52,19 +52,6 @@ inline bool covered(const vector<Screen>& list,const wstring& choice,const RECT&
 inline wstring resolution(RECT r){
     return to_wstring(r.right-r.left)+L" × "+to_wstring(r.bottom-r.top);
 }
-inline wstring options(const vector<Screen>& list,const wstring& choice){
-    wstring result=LR"([{"id":"primary","label":"跟随主显示器"})";
-    for(auto& s:list){
-        result+=LR"(,{"id":")"+s.key+LR"(","label":"显示器 )"+to_wstring(s.number)+
-            (s.primary?L"（主屏）":L"  ")+resolution(s.bounds)+L"\"}";
-    }
-    if(list.size()>1||choice==L"span")
-        result+=LR"(,{"id":"span","label":"跨屏铺展  )"+resolution(target(list,L"span"))+L"\"}";
-    RECT selected=target(list,choice);
-    if(hashValid(choice)&&IsRectEmpty(&selected))
-        result+=LR"(,{"id":")"+choice+LR"(","label":"已选显示器未连接"})";
-    return result+L"]";
-}
 inline void identify(const vector<Screen>& list, HWND owner){
     for(auto& s:list){
         auto b=s.bounds;

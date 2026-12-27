@@ -67,12 +67,42 @@ article.custom h2:before{content:'HTML';display:inline-block;font:600 11px "Sego
 article.custom .actions span{font-size:12px;color:var(--a)}
 #list{max-height:45vh;overflow:auto;padding-right:2px;scrollbar-width:thin}
 @media(max-width:650px){header{flex-wrap:wrap;gap:8px}b{font-size:17px}header button{padding:7px 10px}header svg{width:26px;height:26px}}
+main{padding:17px 25px 12px}
+header{margin-bottom:15px}
+#targets{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#172229;border:1px solid #33414a;border-radius:12px;margin-bottom:15px}
+#screens{display:flex;gap:8px;overflow:auto;scrollbar-width:thin;flex:1}
+#screens button{flex:1;min-width:184px;padding:7px 12px;text-align:left;overflow:hidden}
+#screens button[aria-pressed=true]{background:#22413f;border-color:#87cabe;color:var(--a)}
+#screens strong{font-size:13px;font-weight:600}
+#screens span{color:#b7c7cc;font-size:12px;margin-left:9px}
+#screens em{display:block;overflow:hidden;text-overflow:ellipsis;font:12px "Microsoft YaHei UI";margin-top:4px;color:#dce6e7}
+#display{min-width:110px}
+#list{max-height:max(270px,40vh);gap:14px}
+#list .info{padding:10px 14px}
+#list .desc{display:none}
+#list .actions{margin-top:8px}
+#list figure{aspect-ratio:2.42}
+section{margin:14px 0}
+section .row{min-height:46px;padding:9px 0;gap:14px}
+section .row:not(:first-child){gap:18px}
+#frameSliders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+#frameSliders input{flex:1;width:80px;min-width:38px}
+#frameSliders output{min-width:49px}
+#frameSliders button{padding:6px 11px}
+#editTitle{color:var(--a);font-weight:600;max-width:33%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#help{margin:0 0 10px;color:#b8c7ce;font-size:12px}
+#status{min-height:41px;padding:9px 13px}
+#settings label{margin:16px 0;font-size:14px}
+#settings p{color:#aabac4}
+@media(max-width:800px){#targets{flex-wrap:wrap}#screens{min-width:210px}#frameSliders{grid-template-columns:1fr 1fr}
+#editTitle{max-width:100%}section .row:not(:first-child){gap:11px}#list{max-height:42vh}}
 </style>
 <main>
 <header>
 <svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#a0e3d8"/><circle cx="27" cy="12" r="4" fill="#254047"/><path d="M5 23 16 12l12 11M5 27h30M12 32h17" stroke="#254047" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <b>Morimens<span>Wallpaper</span></b><span class="grow"></span>
-<button id="openImport" onclick="$('importBox').showModal()">＋ 导入本地</button>
+<button onclick="$('settings').showModal()">常规设置</button>
+<button id="openImport"  onclick="$('importBox').showModal()">＋ 导入本地</button>
 <button id="sync"  onclick="send('sync')">检查新壁纸</button>
 </header>
 <dialog id="importBox">
@@ -81,14 +111,35 @@ article.custom .actions span{font-size:12px;color:var(--a)}
 <button class="pick" onclick="pick('folder')">壁纸文件夹<span>选择含 index.html 或唯一 HTML 入口的项目目录。支持相对路径引用图片、CSS 和 JS。</span></button>
 <p>只导入信任的作品。程序在原位置读取文件，不上传、不复制。文件夹模式允许页面读取目录中的网页资源。请使用独立的项目文件夹。</p>
 </dialog>
-<div id="list"></div>
-<section aria-label="壁纸设置">
-<div class="row">
-<label>播放位置<select id="display" onchange="send('display '+this.value)"></select></label>
+<dialog id="settings">
+<div class="row"><h2>常规设置</h2><span class="grow"></span><button onclick="$('settings').close()">完成</button></div>
+<label title="登录当前 Windows 账号时运行"><input type="checkbox" id="login" onchange="send('login')">开机启动</label>
+<label title="启动时隐藏主窗口，再次双击程序或点击托盘图标可以打开"><input type="checkbox" id="silent" onchange="send('silent')">静默启动</label>
+<label title="仅刷新清单，不自动下载壁纸"><input type="checkbox" id="checkAtStart" onchange="send('checkAtStart')">启动时检查新壁纸</label>
+<label><input type="checkbox" id="closeToTray" onchange="send('closeToTray')">关闭到托盘</label>
+<p>这些选项对整个应用生效。壁纸、构图和播放参数按屏幕单独保存。</p>
+</dialog>
+<div id="targets">
+<select aria-label="播放模式" id="display" onchange="switchMode(this.value)">
+<option value="split">分屏独立</option><option value="primary">跟随主屏</option><option value="span">跨屏铺展</option>
+</select>
+<div id="screens" aria-label="选择要设置的屏幕"></div>
 <button id="identify" onclick="send('identify')" title="在每块屏幕上短暂显示编号">识别</button>
+</div>
+<div id="list"></div>
+<section aria-label="当前屏幕设置">
+<div class="row">
+<span id="editTitle"></span>
 <span class="grow"></span>
 <label>构图<select id="fit" onchange="send('fit')"><option>完整显示</option><option>铺满屏幕</option></select></label>
-<label>亮度<input type="range" id="brightness" min="20" max="100" step="1" oninput="$('level').textContent=this.value+'%'" onchange="send('light '+this.value)"><output id="level"></output></label>
+<label>亮度<input type="range" id="brightness" min="20" max="100" step="1" oninput="$('level').textContent=this.value+'%';send('light '+this.value)"><output id="level"></output></label>
+<button class="primary" id="adjust" onclick="send('preview '+current.edit)">预览调整</button>
+</div>
+<div class="row" id="frameSliders">
+<label>缩放<input id="zoom" type="range" min="50" max="300" oninput="moveFrame()"><output id="zoomNum"></output></label>
+<label>水平<input id="x" type="range" min="-10000" max="10000" step="10" oninput="moveFrame()"><output id="xNum"></output></label>
+<label>垂直<input id="y" type="range" min="-10000" max="10000" step="10" oninput="moveFrame()"><output id="yNum"></output></label>
+<button id="reset" title="恢复 100% 缩放并居中，保留当前构图模式" onclick="send('reset')">重置位置</button>
 </div>
 <div class="row">
 <label>帧率<select id="fps" onchange="send('fps '+this.value)"><option>15</option><option>30</option><option>60</option></select></label>
@@ -97,12 +148,7 @@ article.custom .actions span{font-size:12px;color:var(--a)}
 <label><input type="checkbox" id="battery" onchange="send('battery')">电池供电时暂停</label>
 <span class="grow"></span><button id="pause" onclick="send('pause')">暂停</button>
 </div>
-<div class="row">
-<label title="登录当前 Windows 账号时运行"><input type="checkbox" id="login" onchange="send('login')">开机启动</label>
-<label title="启动时隐藏主窗口，再次双击程序或点击托盘图标可以打开"><input type="checkbox" id="silent" onchange="send('silent')">静默启动</label>
-<label title="仅刷新清单，不自动下载壁纸"><input type="checkbox" id="checkAtStart" onchange="send('checkAtStart')">启动时检查新壁纸</label>
-<label><input type="checkbox" id="closeToTray" onchange="send('closeToTray')">关闭到托盘</label>
-</div>
+<p id="help">预览中左键拖动，滚轮缩放，按住 Ctrl 微调，右键重置。若某个方向无法移动，可先放大。</p>
 </section>
 <div id="status" role="status">正在读取本地壁纸…</div>
 <div id="notice" role="alert"></div>
@@ -118,16 +164,64 @@ function button(row,title,cmd,disabled,cls=''){
  const b=document.createElement('button');b.textContent=title;b.className=cls;b.disabled=disabled;
  b.onclick=()=>send(cmd);row.append(b);
 }
-let last='',displayList='';
+let last='',displayList='',current;
+function switchMode(mode){
+ if(mode==='split'){
+  const primary=current.screens.find(m=>m.primary)||current.screens[0];
+  if(primary)send('display '+primary.id);
+ }else send('display '+mode);
+}
+function showOffsets(){
+ for(const k of ['x','y','zoom']){
+  let n=Number($(k).value);
+  if(k!=='zoom')n=Math.round(n/10)/10;
+  $(k+'Num').textContent=(k!=='zoom'&&n>0?'+':'')+n+'%';
+ }
+}
+function syncOffsets(s){
+ for(const k of ['zoom','x','y'])if(!$(k).matches(':active'))$(k).value=s[k];
+ showOffsets();
+}
+function moveFrame(){
+ showOffsets();
+ send('crop '+$('zoom').value+' '+$('x').value+' '+$('y').value);
+}
+function showScreens(s){
+ const split=!['primary','span'].includes(s.display);
+ $('display').value=split?'split':s.display;
+ const selected=s.screens.find(m=>m.id===s.display);
+ const name=split?(selected?'显示器 '+selected.number:'已断开'):s.display==='primary'?'主屏':'跨屏';
+ const item=s.items.find(w=>w.id===s.edit);
+ $('editTitle').textContent=name+' · '+(s.preview?'预览 ': '')+(item?item.title:'未设置壁纸');
+ $('adjust').disabled=!item;$('adjust').textContent=s.preview?'结束预览':'预览调整';
+ $('adjust').onclick=()=>send(s.preview?'endpreview':'preview '+s.edit);
+ for(const key of ['zoom','x','y','reset'])$(key).disabled=!item;
+ syncOffsets(s);
+ const next=JSON.stringify([s.screens,s.display,s.active,s.wait,s.paused]);
+ if(displayList===next)return;
+ displayList=next;
+ const holder=$('screens');const scroll=holder.scrollLeft;
+ holder.replaceChildren();
+ for(const m of s.screens){
+  const b=document.createElement('button');
+  b.innerHTML='<strong></strong><span></span><em></em>';
+  b.querySelector('strong').textContent='显示器 '+m.number+(m.primary?' · 主屏':'');
+  b.querySelector('span').textContent=m.size;
+  const on=split?m.id===s.display:s.display==='span'||m.primary;
+  b.setAttribute('aria-pressed',String(on));
+  const value=split?m.title:on?s.items.find(w=>w.id===s.active)?.title:'';
+  const hint=split&&m.failed?'加载失败 · ':split&&m.paused?'已暂停 · ':'';
+  b.querySelector('em').textContent=value?hint+value:split?'点击选择壁纸':on?'未设置壁纸':'点击进入分屏独立';
+  b.title='独立设置显示器 '+m.number;b.onclick=()=>send('display '+m.id);
+  holder.append(b);
+ }
+ holder.scrollLeft=scroll;
+}
 function render(s){
+ if(s.crop){syncOffsets(s);return}
  $('status').textContent=s.status;$('status').className=s.wait?'wait':'';
  $('notice').textContent=s.note;
- const next=JSON.stringify(s.monitors);
- if(displayList!==next){
-  $('display').replaceChildren(...s.monitors.map(m=>new Option(m.label,m.id)));
-  displayList=next;
- }
- $('display').value=s.display;
+ current=s;showScreens(s);
  for(const id of ['silent','checkAtStart','closeToTray'])$(id).checked=s[id];
  $('hint').textContent=s.closeToTray?'关闭窗口可收起到托盘':'关闭窗口将退出程序';
  $('battery').checked=s.battery;$('login').checked=s.login;
@@ -137,7 +231,7 @@ function render(s){
  $('fps').value=s.fps;$('fit').selectedIndex=+s.fill;$('mouse').checked=s.mouse;$('auto').checked=s.auto;
  $('pause').disabled=!s.preview&&(!s.active||s.wait);$('pause').textContent=s.paused?'继续':'暂停';
  $('openImport').disabled=!!s.busy;$('sync').disabled=!!s.busy;$('sync').textContent=s.busy==='sync'?'正在检查…':'检查新壁纸';
- const key=JSON.stringify([s.active,s.wait,s.busy,s.items]);
+ const key=JSON.stringify([s.active,s.wait,s.display,s.busy,s.items]);
  if(last===key)return;last=key;
  const previousCount=$('list').childElementCount;
  const scroll=$('list').scrollTop;
@@ -149,15 +243,15 @@ function render(s){
   const q=sel=>card.querySelector(sel);
   if(!w.imported)q('img').src=covers[w.id]||'https://raw.githubusercontent.com/Bald-Potato/MorimensWallpaper/main/covers/'+w.id+'.'+w.ext;
   q('h2').textContent=w.title;q('h2').title=w.title;
-  q('.tag').textContent=active?(s.wait?'等待播放':'已选择'):w.update?'有更新':w.local?'已下载':'可下载';
+  q('.tag').textContent=active?(s.wait?'等待播放':'已选择'):w.used?'其他屏幕使用中':w.update?'有更新':w.local?'已下载':'可下载';
   q('.desc').textContent=w.imported?(w.project?'本地项目 · 使用相对路径资源':'本地文件 · 独立网页') : desc[w.id]||'交互动态壁纸';
   const actions=q('.actions');
   q('.grow').textContent=w.imported?(active?(s.wait?'等待播放':'已选择'):'本地'):w.id===s.busy?'下载中…':(w.bytes/1048576).toFixed(1)+' MiB';
-  if(w.local&&!active)button(actions,'移除','remove '+w.id,!!s.busy,'remove');
+  if(w.local&&!active&&!w.used)button(actions,'移除','remove '+w.id,!!s.busy,'remove');
   if(w.local)button(actions,'预览','preview '+w.id,false);
   if(w.imported&&active)button(actions,'重载','reload '+w.id,false);
   if(!w.imported&&(w.update||!w.local))button(actions,w.local?'更新':'下载','get '+w.id,!!s.busy,w.local?'':'primary');
-  if(w.local)button(actions,active?'停用':'应用','use '+w.id,false,active?'':'primary');
+  if(w.local)button(actions,active?'停用':s.display==='span'?'应用到跨屏':'应用到此屏','use '+w.id,false,active?'':'primary');
   $('list').append(card);
  }
  $('list').scrollTop=s.items.length>previousCount&&previousCount?$('list').scrollHeight:scroll;

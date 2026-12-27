@@ -111,7 +111,7 @@ inline void saveAtomic(const fs::path& path,const string& data){
 using Internet=std::unique_ptr<void,decltype(&InternetCloseHandle)>;
 template<typename F>
 string download(const wstring& url,unsigned limit,F progress){
-    Internet session(InternetOpenW(L"MorimensWallpaper/1.2",INTERNET_OPEN_TYPE_PRECONFIG,
+    Internet session(InternetOpenW(L"MorimensWallpaper/1.3",INTERNET_OPEN_TYPE_PRECONFIG,
                                   nullptr,nullptr,0),InternetCloseHandle);
     if(!session)throw std::runtime_error("network");
     DWORD timeout=15000;

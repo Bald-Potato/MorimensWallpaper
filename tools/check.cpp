@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "../src/displays.h"
 #include "../src/imports.h"
+#include "../src/viewport.h"
 #include <iostream>
 #include <cassert>
 int main(int argc,char**){
@@ -26,6 +27,42 @@ int main(int argc,char**){
         assert(displays::target(pair,L"primary").left==-1920);
         assert(displays::target(pair,L"right").left==0);
         std::cout<<"display placement and fullscreen checks OK"<<std::endl;
+        {
+            using namespace playback;
+            assert(enabled(L"left",L"right")&&enabled(L"left",L"left"));
+            assert(!enabled(L"left",L"span")&&!enabled(L"span",L"left"));
+            assert(enabled(L"primary",L"primary")&&!enabled(L"primary",L"left"));
+            Framing f;
+            auto limits16=limits(1920,1080,aspect(L"ramona"),f);
+            assert(limits16.x>210&&limits16.y<.1);
+            drag(f,limits16,2000,1000);
+            assert(f.x==panRange&&f.y==0);
+            f={};zoomAt(f,1920,1080,aspect(L"tawi"),150,1200,690);
+            assert(f.zoom==150&&f.x<0&&f.y<0);
+            auto room=limits(1920,1080,aspect(L"tawi"),f);
+            assert(std::abs(room.x*f.x/panRange+120)<.1);
+            assert(std::abs(room.y*f.y/panRange+75)<.1);
+            auto portrait=fitPreview({0,0,1200,800},{0,0,1080,1920});
+            assert(portrait.left==375&&portrait.right==825&&portrait.bottom==800);
+            auto wide=fitPreview({0,0,1200,800},{-3440,0,0,1440});
+            assert(wide.right==1200&&wide.bottom-wide.top==502);
+            f={};assert(limits(3440,1440,aspect(L"tawi"),f).y>70);
+            assert(limits(1080,1920,aspect(L"tawi"),f).x>1500);
+            auto file=(home/L"display-test.ini").wstring();
+            Profile a,b;
+            a.active=L"ramona";a.fps=15;a.mouse=false;a.frames[a.active]=f;
+            b.active=L"tawi";b.fps=60;b.brightness=64;b.frames[b.active]={135,-3777,2800,false};
+            b.frames[L"ramona"]={225,200,99,true};
+            assert(store(file,L"left",a)&&store(file,L"right",b));
+            auto x=load(file,L"left"),y=load(file,L"right");
+            assert(x.active==L"ramona"&&x.fps==15&&!x.mouse&&x.brightness==100);
+            assert(y.active==L"tawi"&&y.fps==60&&y.mouse&&y.brightness==64);
+            assert(framing(file,L"left",x,L"ramona").zoom==100);
+            assert(framing(file,L"right",y,L"ramona").zoom==225);
+            auto crop=framing(file,L"right",y,L"tawi");
+            assert(!crop.fill&&crop.zoom==135&&crop.x==-3777&&crop.y==2800);
+            std::cout<<"screen profiles, per-wallpaper framing, anchored zoom, drag, portrait and ultrawide OK"<<std::endl;
+        }
         auto folder=home/L"offline project";
         fs::create_directories(folder/L"assets");
         saveAtomic(folder/L"index.html","<!doctype html><body>test</body>");
