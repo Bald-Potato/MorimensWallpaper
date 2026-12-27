@@ -2,9 +2,10 @@
 1 ICON "src\\app.ico"
 101 RCDATA "build\\panel.html"
 102 RCDATA "catalog.tsv"
+103 RCDATA "src\\local.js"
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,9 +14,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "MorimensWallpaper"
-   VALUE "FileVersion", "1.1.0"
+   VALUE "FileVersion", "1.2.0"
    VALUE "ProductName", "MorimensWallpaper"
-   VALUE "ProductVersion", "1.1.0"
+   VALUE "ProductVersion", "1.2.0"
   END
  END
  BLOCK "VarFileInfo"

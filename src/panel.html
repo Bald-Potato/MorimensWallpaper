@@ -48,21 +48,39 @@ footer button{padding:4px 8px;font-size:12px;border-color:transparent;background
 section{display:block;margin:18px 0;padding:0 16px;background:#192229;border:1px solid #2d3941;border-radius:12px}
 section .row{min-height:59px;gap:16px;flex-wrap:wrap;padding:10px 0}
 section .row+.row{border-top:1px solid #2a363e}
-section .row:last-child{gap:24px}
+section .row:not(:first-child){gap:23px}section .row:last-child{min-height:52px}
 #display{max-width:245px;min-width:174px}
 #brightness{width:108px}output{font-variant-numeric:tabular-nums;min-width:37px;text-align:right}
 #identify{padding:6px 11px}
 #pause{min-width:76px}
 #pause:disabled{opacity:.4}
 footer{padding-top:10px}
-@media(max-width:810px){section .row,section .row:last-child{gap:12px}section{padding:0 12px}#brightness{width:84px}}
+@media(max-width:810px){section .row,section .row:not(:first-child){gap:12px}section{padding:0 12px}#brightness{width:84px}}
+dialog{width:min(450px,92vw);color:#e3eaed;background:#1e2831;padding:22px;border-radius:16px;border:1px solid #40525c;box-shadow:0 20px 70px #0006}
+dialog::backdrop{background:#070f18b8}
+dialog button.pick{display:block;text-align:left;width:100%;white-space:normal;margin:12px 0;padding:12px 15px;font-weight:600;color:var(--a)}
+dialog p,dialog button span{display:block;color:#b0c0c9;line-height:1.6;font-size:13px;font-weight:400;margin:6px 0 0}
+dialog button.close{padding:4px 10px}
+#list h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+article.custom figure{display:none}
+article.custom h2:before{content:'HTML';display:inline-block;font:600 11px "Segoe UI";background:#2c4645;color:var(--a);vertical-align:2px;padding:3px 6px;margin-right:9px;border-radius:5px}
+article.custom .actions span{font-size:12px;color:var(--a)}
+#list{max-height:45vh;overflow:auto;padding-right:2px;scrollbar-width:thin}
+@media(max-width:650px){header{flex-wrap:wrap;gap:8px}b{font-size:17px}header button{padding:7px 10px}header svg{width:26px;height:26px}}
 </style>
 <main>
 <header>
 <svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#a0e3d8"/><circle cx="27" cy="12" r="4" fill="#254047"/><path d="M5 23 16 12l12 11M5 27h30M12 32h17" stroke="#254047" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <b>Morimens<span>Wallpaper</span></b><span class="grow"></span>
-<button id="sync" onclick="send('sync')">检查新壁纸</button>
+<button id="openImport" onclick="$('importBox').showModal()">＋ 导入本地</button>
+<button id="sync"  onclick="send('sync')">检查新壁纸</button>
 </header>
+<dialog id="importBox">
+<div class="row"><h2>导入本地壁纸</h2><span class="grow"></span><button class="close" onclick="$('importBox').close()">取消</button></div>
+<button class="pick" onclick="pick('file')">单个 HTML 文件<span>选择已内嵌全部图片、样式和脚本的 .html 或 .htm 文件。</span></button>
+<button class="pick" onclick="pick('folder')">壁纸文件夹<span>选择含 index.html 或唯一 HTML 入口的项目目录。支持相对路径引用图片、CSS 和 JS。</span></button>
+<p>只导入信任的作品。程序在原位置读取文件，不上传、不复制。文件夹模式允许页面读取目录中的网页资源。请使用独立的项目文件夹。</p>
+</dialog>
 <div id="list"></div>
 <section aria-label="壁纸设置">
 <div class="row">
@@ -77,18 +95,24 @@ footer{padding-top:10px}
 <label><input type="checkbox" id="mouse" onchange="send('mouse')">鼠标交互</label>
 <label title="仅在目标屏幕有前台全屏应用时暂停"><input type="checkbox" id="auto" onchange="send('auto')">全屏暂停</label>
 <label><input type="checkbox" id="battery" onchange="send('battery')">电池供电时暂停</label>
-<label title="登录 Windows 时自动运行，已选壁纸将直接在托盘恢复"><input type="checkbox" id="login" onchange="send('login')">开机启动</label>
 <span class="grow"></span><button id="pause" onclick="send('pause')">暂停</button>
+</div>
+<div class="row">
+<label title="登录当前 Windows 账号时运行"><input type="checkbox" id="login" onchange="send('login')">开机启动</label>
+<label title="启动时隐藏主窗口，再次双击程序或点击托盘图标可以打开"><input type="checkbox" id="silent" onchange="send('silent')">静默启动</label>
+<label title="仅刷新清单，不自动下载壁纸"><input type="checkbox" id="checkAtStart" onchange="send('checkAtStart')">启动时检查新壁纸</label>
+<label><input type="checkbox" id="closeToTray" onchange="send('closeToTray')">关闭到托盘</label>
 </div>
 </section>
 <div id="status" role="status">正在读取本地壁纸…</div>
 <div id="notice" role="alert"></div>
-<footer>播放时关闭窗口可收起到托盘<span class="grow"></span><button onclick="send('folder')">本地文件</button><button onclick="send('repo')">GitHub ↗</button><button onclick="send('quit')">退出 Morimens</button></footer>
+<footer><span id="hint">关闭窗口可收起到托盘</span><span class="grow"></span><button onclick="send('folder')">本地文件</button><button onclick="send('repo')">GitHub ↗</button><button onclick="send('quit')">退出 Morimens</button></footer>
 </main>
 <script>
 const covers=/*COVERS*/{};
 const $=id=>document.getElementById(id);
 const send=cmd=>chrome.webview.postMessage(cmd);
+function pick(mode){$('importBox').close();send('import '+mode)}
 const desc={ramona:'风吹发梢，光点随鼠标移动',tawi:'轻移鼠标，拨动流淌的墨色'};
 function button(row,title,cmd,disabled,cls=''){
  const b=document.createElement('button');b.textContent=title;b.className=cls;b.disabled=disabled;
@@ -104,33 +128,39 @@ function render(s){
   displayList=next;
  }
  $('display').value=s.display;
+ for(const id of ['silent','checkAtStart','closeToTray'])$(id).checked=s[id];
+ $('hint').textContent=s.closeToTray?'关闭窗口可收起到托盘':'关闭窗口将退出程序';
  $('battery').checked=s.battery;$('login').checked=s.login;
  if(!$('brightness').matches(':active')){
   $('brightness').value=s.brightness;$('level').textContent=s.brightness+'%';
  }
  $('fps').value=s.fps;$('fit').selectedIndex=+s.fill;$('mouse').checked=s.mouse;$('auto').checked=s.auto;
  $('pause').disabled=!s.preview&&(!s.active||s.wait);$('pause').textContent=s.paused?'继续':'暂停';
- $('sync').disabled=!!s.busy;$('sync').textContent=s.busy==='sync'?'正在检查…':'检查新壁纸';
+ $('openImport').disabled=!!s.busy;$('sync').disabled=!!s.busy;$('sync').textContent=s.busy==='sync'?'正在检查…':'检查新壁纸';
  const key=JSON.stringify([s.active,s.wait,s.busy,s.items]);
  if(last===key)return;last=key;
+ const previousCount=$('list').childElementCount;
+ const scroll=$('list').scrollTop;
  $('list').replaceChildren();
  for(const w of s.items){
   const card=document.createElement('article'),active=s.active===w.id;
-  card.className=active?'active':'';
+  card.className=(active?'active ':'')+(w.imported?'custom':'');
   card.innerHTML='<figure><img alt=""><span class="tag"></span></figure><div class="info"><div class="row"><h2></h2></div><div class="desc"></div><div class="actions"><span class="grow"></span></div></div>';
   const q=sel=>card.querySelector(sel);
-  q('img').src=covers[w.id]||'https://raw.githubusercontent.com/Bald-Potato/MorimensWallpaper/main/covers/'+w.id+'.'+w.ext;
-  q('h2').textContent=w.title;
+  if(!w.imported)q('img').src=covers[w.id]||'https://raw.githubusercontent.com/Bald-Potato/MorimensWallpaper/main/covers/'+w.id+'.'+w.ext;
+  q('h2').textContent=w.title;q('h2').title=w.title;
   q('.tag').textContent=active?(s.wait?'等待播放':'已选择'):w.update?'有更新':w.local?'已下载':'可下载';
-  q('.desc').textContent=desc[w.id]||'交互动态壁纸';
+  q('.desc').textContent=w.imported?(w.project?'本地项目 · 使用相对路径资源':'本地文件 · 独立网页') : desc[w.id]||'交互动态壁纸';
   const actions=q('.actions');
-  q('.grow').textContent=w.id===s.busy?'下载中…':(w.bytes/1048576).toFixed(1)+' MiB';
+  q('.grow').textContent=w.imported?(active?(s.wait?'等待播放':'已选择'):'本地'):w.id===s.busy?'下载中…':(w.bytes/1048576).toFixed(1)+' MiB';
   if(w.local&&!active)button(actions,'移除','remove '+w.id,!!s.busy,'remove');
   if(w.local)button(actions,'预览','preview '+w.id,false);
-  if(w.update||!w.local)button(actions,w.local?'更新':'下载','get '+w.id,!!s.busy,w.local?'':'primary');
+  if(w.imported&&active)button(actions,'重载','reload '+w.id,false);
+  if(!w.imported&&(w.update||!w.local))button(actions,w.local?'更新':'下载','get '+w.id,!!s.busy,w.local?'':'primary');
   if(w.local)button(actions,active?'停用':'应用','use '+w.id,false,active?'':'primary');
   $('list').append(card);
  }
+ $('list').scrollTop=s.items.length>previousCount&&previousCount?$('list').scrollHeight:scroll;
 }
 chrome.webview.addEventListener('message',e=>render(e.data));
 send('ready');

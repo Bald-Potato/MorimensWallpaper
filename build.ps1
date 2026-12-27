@@ -30,7 +30,7 @@ $libs=@("$native\x64\WebView2LoaderStatic.lib",'user32.lib','gdi32.lib','ole32.l
 cl.exe @flags /DNDEBUG /Fo:build\morimens.obj /Fe:build\MorimensWallpaper.exe src\main.cpp @libs /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:src\app.manifest /OPT:REF /OPT:ICF
 if($LASTEXITCODE){throw 'Build failed'}
 if($Tests){
-    cl.exe @flags /Fo:build\check.obj /Fe:build\check.exe tools\check.cpp wininet.lib bcrypt.lib user32.lib
+    cl.exe @flags /Fo:build\check.obj /Fe:build\check.exe tools\check.cpp wininet.lib bcrypt.lib user32.lib shlwapi.lib
     if($LASTEXITCODE){throw 'Test build failed'}
     & .\build\check.exe
     if($LASTEXITCODE){throw 'Checks failed'}

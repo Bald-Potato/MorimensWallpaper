@@ -55,7 +55,10 @@ inline wstring digest(const string& data){
 }
 struct Item {
     wstring id,title,ext,sha;
-    unsigned bytes;
+    unsigned bytes=0;
+    fs::path source;
+    bool project=false;
+    bool imported()const {return !source.empty();}
     fs::path path()const {return library/(id+L".html");}
     wstring url()const {return base+L"wallpapers/"+encode(title)+L".html";}
 };
@@ -108,7 +111,7 @@ inline void saveAtomic(const fs::path& path,const string& data){
 using Internet=std::unique_ptr<void,decltype(&InternetCloseHandle)>;
 template<typename F>
 string download(const wstring& url,unsigned limit,F progress){
-    Internet session(InternetOpenW(L"MorimensWallpaper/1.1",INTERNET_OPEN_TYPE_PRECONFIG,
+    Internet session(InternetOpenW(L"MorimensWallpaper/1.2",INTERNET_OPEN_TYPE_PRECONFIG,
                                   nullptr,nullptr,0),InternetCloseHandle);
     if(!session)throw std::runtime_error("network");
     DWORD timeout=15000;

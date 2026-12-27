@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "../src/displays.h"
+#include "../src/imports.h"
 #include <iostream>
 #include <cassert>
 int main(int argc,char**){
@@ -25,6 +26,27 @@ int main(int argc,char**){
         assert(displays::target(pair,L"primary").left==-1920);
         assert(displays::target(pair,L"right").left==0);
         std::cout<<"display placement and fullscreen checks OK"<<std::endl;
+        auto folder=home/L"offline project";
+        fs::create_directories(folder/L"assets");
+        saveAtomic(folder/L"index.html","<!doctype html><body>test</body>");
+        saveAtomic(folder/L"assets/样 例.css","body{color:green}");
+        assert(imports::entryIn(folder)==folder/L"index.html");
+        auto item=imports::makeItem(folder/L"index.html",true);
+        auto origin=imports::origin(item);
+        auto css=origin+L"assets/%E6%A0%B7%20%E4%BE%8B.css?v=2";
+        assert(imports::resolve(item,css)==folder/L"assets/样 例.css");
+        assert(imports::resolve(item,L"https://example.org/x").empty());
+        assert(imports::resolve(item,origin+L"%2e%2e/index.html").empty());
+        item.project=false;
+        assert(imports::resolve(item,css).empty());
+        assert(imports::resolve(item,origin+L"index.html")==item.source);
+        imports::saveList({item});
+        vector<Item> bookmarks;
+        imports::load(bookmarks);
+        assert(bookmarks.size()==1&&bookmarks[0].source==item.source);
+        imports::saveList({});
+        assert(imports::regular(item.source));
+        std::cout<<"local file, project and persistence checks OK"<<std::endl;
         auto sample=readFile("catalog.tsv");
         assert(parse(sample+sample).empty());
         auto rows=parse(sample);

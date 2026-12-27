@@ -11,12 +11,14 @@ constexpr auto entry=L"MorimensWallpaper";
 inline wstring startupCommand(){
     wchar_t path[32768]{};
     if(!GetModuleFileNameW(nullptr,path,32768))return {};
-    return L"\""s+path+L"\" --tray";
+    return L"\""s+path+L"\" --login";
 }
 inline bool startsAtLogin(){
+    auto cmd=startupCommand();
+    if(cmd.empty())return false;
     wchar_t line[512]{};DWORD length=sizeof(line);
     return RegGetValueW(HKEY_CURRENT_USER,runKey,entry,RRF_RT_REG_SZ,nullptr,line,&length)==ERROR_SUCCESS&&
-           startupCommand()==line;
+           (cmd==line||cmd.substr(0,cmd.size()-7)+L" --tray"==line);
 }
 // Changed only by the user's login checkbox. A moved executable must be enabled again.
 inline bool setLogin(bool enable){
