@@ -2,6 +2,7 @@
 #include "../src/displays.h"
 #include "../src/imports.h"
 #include "../src/viewport.h"
+#include "../src/recovery.h"
 #include <iostream>
 #include <cassert>
 int main(int argc,char**){
@@ -62,6 +63,13 @@ int main(int argc,char**){
             auto crop=framing(file,L"right",y,L"tawi");
             assert(!crop.fill&&crop.zoom==135&&crop.x==-3777&&crop.y==2800);
             std::cout<<"screen profiles, per-wallpaper framing, anchored zoom, drag, portrait and ultrawide OK"<<std::endl;
+        }
+        {
+            Recovery r;
+            assert(r.nextDelay(100)==500&&r.nextDelay(1000)==1300);
+            assert(r.nextDelay(3300)==2500&&r.nextDelay(6000)==0);
+            assert(r.nextDelay(67000)==500);
+            std::cout<<"bounded WebView2 recovery OK"<<std::endl;
         }
         auto folder=home/L"offline project";
         fs::create_directories(folder/L"assets");

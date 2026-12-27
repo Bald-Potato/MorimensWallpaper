@@ -2,6 +2,7 @@
 #include "library.h"
 #include "desktop.h"
 #include "viewport.h"
+#include "recovery.h"
 #include <windowsx.h>
 #include "imports.h"
 #include "preferences.h"
@@ -16,7 +17,7 @@ using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
 
 constexpr UINT Tray=WM_APP+1, Complete=WM_APP+2, Progress=WM_APP+3, Command=WM_APP+4,
-               Recheck=WM_APP+5, ViewError=WM_APP+6;
+               Recheck=WM_APP+5, ViewError=WM_APP+6, BrowserLost=WM_APP+7;
 constexpr UINT Watch=1, Pointer=2;
 constexpr auto appClass=L"MorimensWallpaper_Main";
 HWND frame;
@@ -27,7 +28,9 @@ vector<Item> items;
 std::map<wstring,wstring> local;
 wstring preview,busy,note,ini;
 bool waiting=false,panelReady=false,quitting=false,startLogin=false;
-constexpr UINT Persist=3;
+constexpr UINT Persist=3, Retry=4;
+Recovery recovery;
+wstring reopenPreview;
 bool silent=false,checkAtStart=false,closeToTray=true;
 bool rendererPending=false,rendererFailed=false,trayReady=false;
 void ensureRenderer();
@@ -342,8 +345,9 @@ void createView(View& view,HWND parent,const wstring& id){
             [owner,gen](auto*,ICoreWebView2ProcessFailedEventArgs* a)->HRESULT{
                 COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
                 a->get_ProcessFailedKind(&kind);
-                if(kind==COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED||
-                   kind==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)webError(owner,gen);
+                if(kind==COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED)
+                    PostMessageW(frame,BrowserLost,reinterpret_cast<WPARAM>(owner),gen);
+                else if(kind==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)webError(owner,gen);
                 return S_OK;
             }).Get(),&token);
         if(ui){
@@ -738,7 +742,9 @@ void handle(const wstring& command){
     auto v=findItem(arg);
     auto& out=selected();
     auto& p=out.prefs;auto& active=p.active;
-    if(cmd==L"ready"){panelReady=true;showState();return;}
+    if(cmd==L"ready"){
+        panelReady=true;SetWindowTextW(frame,L"MorimensWallpaper");showState();return;
+    }
     if(cmd==L"quit"){exitApp();return;}
     if(cmd==L"repo"){ShellExecuteW(frame,L"open",L"https://github.com/Bald-Potato/MorimensWallpaper",nullptr,nullptr,SW_SHOW);return;}
     if(cmd==L"folder"){ShellExecuteW(frame,L"open",library.c_str(),nullptr,nullptr,SW_SHOW);return;}
@@ -881,11 +887,36 @@ LRESULT CALLBACK surfaceProc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==WM_SIZE)for(auto& [key,o]:outputs)if(o.view.h==h)o.view.size();
     return DefWindowProcW(h,m,w,l);
 }
+void recoverBrowser(){
+    if(quitting||recovery.pending||rendererPending)return;
+    // Close controllers outside WebView callbacks. Each close invalidates the
+    // generation attached to any further errors from the same browser.
+    recovery.pending=true;
+    persist();
+    if(!preview.empty())reopenPreview=preview;
+    panelReady=false;
+    closePreview();
+    for(auto& [key,out]:outputs)out.view.close();
+    KillTimer(frame,Pointer);
+    panel.close();env.Reset();
+    auto delay=recovery.nextDelay(GetTickCount64());
+    if(delay&&SetTimer(frame,Retry,delay,nullptr)){
+        SetWindowTextW(frame,L"MorimensWallpaper · 正在恢复 WebView2…");
+        return;
+    }
+    if(IsWindowVisible(frame)){
+        MessageBoxW(frame,L"WebView2 多次启动失败，已停止重试。请检查 WebView2 Runtime 和可能影响它的游戏叠加层。已保存的壁纸设置会保留。",L"Morimens",MB_ICONERROR);
+    }
+    exitApp();
+}
 LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==taskbar&&taskbar){tray(NIM_ADD);if(!trayReady&&!IsWindowVisible(frame))present();PostMessageW(frame,Recheck,0,0);return 0;}
     switch(m){
     case WM_TIMER:
         if(w==Watch)reconcile();else if(w==Pointer)pointer();else if(w==Persist)persist();
+        else if(w==Retry&&recovery.pending){
+            KillTimer(frame,Retry);recovery.pending=false;ensureRenderer();
+        }
         return 0;
     case WM_SIZE:if(w!=SIZE_MINIMIZED)panel.size();return 0;
     case WM_DPICHANGED:{
@@ -921,15 +952,16 @@ LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
         if(!busy.empty()){note=L"正在下载"+downloading.title+L" · "+to_wstring(w)+L"%";showState();}
         return 0;
     case Complete:jobDone();return 0;
-    case ViewError:{
+    case BrowserLost:case ViewError:{
         auto owner=reinterpret_cast<View*>(w);
         if(owner==&panel&&l==panel.generation){
-            MessageBoxW(h,L"无法打开主界面，请修复 Microsoft Edge WebView2 Runtime。",L"Morimens",MB_ICONERROR);
-            exitApp();
+            recoverBrowser();
         }else if(owner==&previewView&&l==previewView.generation){
+            if(m==BrowserLost){recoverBrowser();return 0;}
             closePreview();note=L"预览加载失败，请检查源文件和 WebView2。";present();showState();
         }else for(auto& [key,out]:outputs){
             if(owner!=&out.view||l!=owner->generation)continue;
+            if(m==BrowserLost){recoverBrowser();return 0;}
             owner->close();owner->failed=true;
             note=label(key)+L"加载失败，请检查壁纸文件或重新应用。";
             updatePointerTimer();showState();break;
@@ -964,7 +996,7 @@ void missingRuntime(){
     exitApp();
 }
 void ensureRenderer(){
-    if(env||rendererPending||quitting)return;
+    if(env||rendererPending||recovery.pending||quitting)return;
     rendererPending=true;
     auto hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,(home/L"WebView2").c_str(),nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
@@ -973,18 +1005,24 @@ void ensureRenderer(){
             if(quitting)return S_OK;
             if(FAILED(hr)||!e){
                 rendererFailed=true;
-                if(IsWindowVisible(frame))missingRuntime();
+                if(recovery.attempts)recoverBrowser();
+                else if(IsWindowVisible(frame))missingRuntime();
                 return S_OK;
             }
             rendererFailed=false;
             env=e;
             if(IsWindowVisible(frame))createView(panel,frame,L"");
             reconcile();
+            if(!reopenPreview.empty()){
+                wstring id;id.swap(reopenPreview);
+                if(findItem(id)&&local.count(id))openPreview(id);
+            }
             return S_OK;
         }).Get());
     if(FAILED(hr)){
         rendererPending=false;rendererFailed=true;
-        if(IsWindowVisible(frame))missingRuntime();
+        if(recovery.attempts)recoverBrowser();
+        else if(IsWindowVisible(frame))missingRuntime();
     }
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
