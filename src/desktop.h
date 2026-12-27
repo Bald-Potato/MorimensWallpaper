@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <tlhelp32.h>
+#include "displays.h"
 
 namespace desktop {
 struct Layer { HWND parent=nullptr, below=nullptr; };
@@ -65,24 +66,24 @@ inline RECT screen(){
     GetMonitorInfoW(MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY),&m);
     return m.rcMonitor;
 }
-inline bool fullScreen(){
+inline bool fullScreen(const vector<displays::Screen>& list,const wstring& choice){
     HWND h=GetForegroundWindow();
     if(!h||IsIconic(h)||h==GetShellWindow()||isClass(h,L"WorkerW")||
        isClass(h,L"Progman")||isClass(h,L"Shell_TrayWnd"))return false;
-    RECT box{},m=screen();
+    RECT box{};
     if(!GetWindowRect(h,&box))return false;
-    return box.left<=m.left&&box.top<=m.top&&box.right>=m.right&&box.bottom>=m.bottom;
+    return displays::covered(list,choice,box);
 }
-inline HWND attach(Layer layer){
+inline HWND attach(Layer layer,RECT s){
     if(!layer.parent||hasEngine(layer.parent))return nullptr;
-    auto s=screen();
+    if(IsRectEmpty(&s))return nullptr;
     POINT pt{s.left,s.top};ScreenToClient(layer.parent,&pt);
     DWORD ex=WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT;
     if(layer.below)ex|=WS_EX_LAYERED;
-    HWND h=CreateWindowExW(ex,L"MistSurface",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
+    HWND h=CreateWindowExW(ex,L"MorimensSurface",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
         pt.x,pt.y,s.right-s.left,s.bottom-s.top,layer.parent,nullptr,GetModuleHandleW(nullptr),nullptr);
     if(!h)return nullptr;
-    if(layer.below)SetLayeredWindowAttributes(h,0,255,LWA_ALPHA);
+    if(layer.below&&!SetLayeredWindowAttributes(h,0,255,LWA_ALPHA)){DestroyWindow(h);return nullptr;}
     if(!SetWindowPos(h,layer.below?layer.below:HWND_TOP,0,0,0,0,
        SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)){
         DestroyWindow(h);return nullptr;

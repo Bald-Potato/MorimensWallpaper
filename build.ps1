@@ -27,12 +27,12 @@ rc.exe /nologo /fo build\app.res src\app.rc
 if($LASTEXITCODE){throw 'rc failed'}
 $flags=@('/nologo','/std:c++17','/utf-8','/EHsc','/MT','/O1','/Gy','/W3','/DUNICODE','/D_UNICODE',"/I$native\include")
 $libs=@("$native\x64\WebView2LoaderStatic.lib",'user32.lib','gdi32.lib','ole32.lib','oleaut32.lib','shell32.lib','shlwapi.lib','version.lib','advapi32.lib','bcrypt.lib','wininet.lib','uuid.lib','build\app.res')
-cl.exe @flags /DNDEBUG /Fo:build\mist.obj /Fe:build\MistWallpaper.exe src\main.cpp @libs /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:src\app.manifest /OPT:REF /OPT:ICF
+cl.exe @flags /DNDEBUG /Fo:build\morimens.obj /Fe:build\MorimensWallpaper.exe src\main.cpp @libs /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:src\app.manifest /OPT:REF /OPT:ICF
 if($LASTEXITCODE){throw 'Build failed'}
 if($Tests){
-    cl.exe @flags /Fo:build\check.obj /Fe:build\check.exe tools\check.cpp wininet.lib bcrypt.lib
+    cl.exe @flags /Fo:build\check.obj /Fe:build\check.exe tools\check.cpp wininet.lib bcrypt.lib user32.lib
     if($LASTEXITCODE){throw 'Test build failed'}
     & .\build\check.exe
     if($LASTEXITCODE){throw 'Checks failed'}
 }
-Get-Item build\MistWallpaper.exe | Select-Object Name,Length
+Get-Item build\MorimensWallpaper.exe | Select-Object Name,Length

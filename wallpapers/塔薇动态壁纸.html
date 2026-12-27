@@ -612,11 +612,11 @@ async function start(){
  pieces.forEach((a,i)=>loadTile(a,imgs[i]));
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,resources.find(r=>r.n===36).tex);gl.activeTexture(gl.TEXTURE0);
  window.Tawi={draw,pose,resources,gain,eyelid,breathing,get sec(){return sec},get paused(){return paused},get mode(){return mode}};
- sec=Number(diag.get('frame')||0);draw(sec);el('still').hidden=true;window.mistReady=true;
+ sec=Number(diag.get('frame')||0);draw(sec);el('still').hidden=true;window.morimensReady=true;
 
  if(!manual)requestAnimationFrame(frame)
 }
-start().catch(e=>{window.mistError=true;console.error(e);canvas.style.visibility='hidden'});
+start().catch(e=>{window.morimensError=true;console.error(e);canvas.style.visibility='hidden'});
 
 
 

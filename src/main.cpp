@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "library.h"
 #include "desktop.h"
+#include "preferences.h"
 #include <shellapi.h>
 #include <shlobj.h>
 #include <wrl.h>
@@ -14,7 +15,7 @@ using Microsoft::WRL::Callback;
 constexpr UINT Tray=WM_APP+1, Complete=WM_APP+2, Progress=WM_APP+3, Command=WM_APP+4,
                Recheck=WM_APP+5, ViewError=WM_APP+6;
 constexpr UINT Watch=1, Pointer=2;
-constexpr auto appClass=L"MistWallpaper_Main";
+constexpr auto appClass=L"MorimensWallpaper_Main";
 HWND frame;
 HICON icon;
 UINT taskbar;
@@ -24,7 +25,12 @@ std::map<wstring,wstring> local;
 wstring active,preview,busy,note,ini;
 bool waiting=false,manualPause=false,previewPause=false,autoPause=true,mouse=true,fill=true,blocked=false;
 bool panelReady=false,failed=false,quitting=false;
-int fps=30;
+int fps=30,brightness=100;
+bool pauseBattery=false,batteryBlocked=false,startLogin=false;
+vector<displays::Screen> monitors;
+wstring choice=L"primary";
+RECT selectedBounds(){return displays::target(monitors,choice);}
+bool offlineScreen(){auto bounds=selectedBounds();return IsRectEmpty(&bounds);}
 POINT previous{-1,-1};
 unsigned age=0;
 bool loaded=false;
@@ -58,11 +64,11 @@ struct View {
 wstring flag(bool v){return v?L"true":L"false";}
 wstring pref(LPCWSTR key){
     wchar_t s[128]{};
-    GetPrivateProfileStringW(L"mist",key,L"",s,128,ini.c_str());
+    GetPrivateProfileStringW(L"morimens",key,L"",s,128,ini.c_str());
     return s;
 }
 void save(LPCWSTR key,const wstring& val){
-    WritePrivateProfileStringW(L"mist",key,val.c_str(),ini.c_str());
+    WritePrivateProfileStringW(L"morimens",key,val.c_str(),ini.c_str());
 }
 Item* findItem(const wstring& key){
     for(auto& row:items)if(row.id==key)return &row;
@@ -85,6 +91,13 @@ void readPrefs(){
     mouse=pref(L"mouse")!=L"0";fill=pref(L"fill")!=L"0";autoPause=pref(L"auto")!=L"0";
     if(pref(L"fps")==L"60")fps=60;
     if(pref(L"fps")==L"15")fps=15;
+    auto display=pref(L"display");
+    if(display==L"span"||hashValid(display))choice=display;
+    monitors=displays::enumerate();
+    startLogin=preferences::startsAtLogin();
+    pauseBattery=pref(L"battery")==L"1";
+    int light=_wtoi(pref(L"brightness").c_str());
+    if(light>=20&&light<=100)brightness=light;
     auto last=pref(L"active");
     if(findItem(last)&&local.count(last))active=last;
 }
@@ -92,17 +105,22 @@ void showState(){
     if(!panelReady||!panel.web)return;
     wstring state;
     if(!preview.empty())state=(previewPause?L"预览暂停 · ":L"正在窗口预览 · ")+title(preview)+L"。关闭预览后返回原来的桌面状态。";
+    else if(offlineScreen())state=L"所选显示器已断开。重新连接后将恢复，也可以选择其他屏幕。";
     else if(waiting)state=active.empty()?L"Wallpaper Engine 正在运行，可下载和预览。应用后会等它退出再接管桌面。":
         L"已为 Wallpaper Engine 让位。它退出后将自动应用"+title(active)+L"。";
-    else if(active.empty())state=L"下载后可先预览，再应用到主显示器。已下载的壁纸可离线播放。";
+    else if(active.empty())state=L"下载后可先预览，再应用到所选屏幕。已下载的壁纸可离线播放。";
     else if(failed)state=L"无法播放，请停用后重新应用或检查 WebView2 和显卡设置。";
     else if(!wall.h)state=L"正在等待桌面就绪…";
+    else if(batteryBlocked)state=L"电池供电，已暂停 · "+title(active);
     else if(manualPause||blocked)state=(blocked?L"全屏暂停 · ":L"已暂停 · ")+title(active);
     else state=(loaded?L"正在播放 · ":L"正在加载 · ")+title(active);
     auto json=L"{\"status\":\""+state+L"\",\"note\":\""+note+L"\",\"active\":\""+active+
-        L"\",\"busy\":\""+busy+L"\",\"wait\":"+flag(waiting)+L",\"paused\":"+flag(preview.empty()?manualPause:previewPause)+L",\"preview\":"+flag(!preview.empty())+
+        L"\",\"busy\":\""+busy+L"\",\"wait\":"+flag(waiting||offlineScreen())+L",\"paused\":"+flag(preview.empty()?manualPause:previewPause)+L",\"preview\":"+flag(!preview.empty())+
         L",\"fps\":"+to_wstring(fps)+L",\"fill\":"+flag(fill)+L",\"mouse\":"+flag(mouse)+
-        L",\"auto\":"+flag(autoPause)+L",\"items\":[";
+        L",\"auto\":"+flag(autoPause)+L",\"battery\":"+flag(pauseBattery)+
+        L",\"login\":"+flag(startLogin)+L",\"brightness\":"+to_wstring(brightness)+
+        L",\"display\":\""+choice+L"\",\"monitors\":"+displays::options(monitors,choice)+
+        L",\"items\":[";
     bool first=true;
     for(auto& v:items){
         bool exists=local.count(v.id)!=0;
@@ -171,7 +189,7 @@ void createView(View& view,HWND parent,const wstring& id){
         ComPtr<ICoreWebView2_4> v4;
         if(SUCCEEDED(v.web.As(&v4)))v4->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>(
             [](auto*,ICoreWebView2DownloadStartingEventArgs* a)->HRESULT{a->put_Cancel(TRUE);return S_OK;}).Get(),&token);
-        wstring url=ui?L"about:blank":L"https://mist.invalid/"+id+L".html?h="+local.at(id);
+        wstring url=ui?L"about:blank":L"https://morimens.invalid/"+id+L".html?h="+local.at(id);
         v.web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
             [url,firstPanelNavigation=ui](auto*,ICoreWebView2NavigationStartingEventArgs* a) mutable ->HRESULT{
                 if(firstPanelNavigation){firstPanelNavigation=false;return S_OK;}
@@ -199,7 +217,7 @@ void createView(View& view,HWND parent,const wstring& id){
         }else{
             ComPtr<ICoreWebView2_3> map;
             if(FAILED(v.web.As(&map))||FAILED(map->SetVirtualHostNameToFolderMapping(
-                L"mist.invalid",library.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))){
+                L"morimens.invalid",library.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))){
                 webError(false,gen);return S_OK;
             }
             // Only the chosen self-contained document is allowed to make a web request.
@@ -231,11 +249,13 @@ void createView(View& view,HWND parent,const wstring& id){
 
 void resetWall(){
     KillTimer(frame,Pointer);
-    wall.close();loaded=false;age=0;previous={-1,-1};blocked=false;
+    wall.close();loaded=false;age=0;previous={-1,-1};blocked=batteryBlocked=false;
 }
 bool paused(){return preview.empty()?(manualPause||blocked):previewPause;}
 void configure(){
     if(!wall.web)return;
+    wall.eval(L"document.querySelectorAll('canvas,#still').forEach(c=>c.style.filter='"+
+        (brightness==100?L"none"s:L"brightness("+to_wstring(brightness)+L"%)")+L"')");
     auto code=L"(()=>{const l=window.wallpaperPropertyListener;if(!l)return;"s+
         L"l.applyGeneralProperties?.({fps:"+to_wstring(fps)+L"});"+
         L"l.applyUserProperties?.({mouselight:{value:"+flag(mouse)+L"},cursor:{value:"+
@@ -262,24 +282,27 @@ void reconcile(){
     bool old=waiting;
     waiting=desktop::engineRunning();
     if(preview.empty()){
-        if(waiting||active.empty()){
+        if(waiting||active.empty()||offlineScreen()){
             if(wall.h)resetWall();
         }else if(!failed){
             if(wall.h&&(!IsWindow(wall.h)||GetParent(wall.h)!=desktop::locate().parent))resetWall();
             if(!wall.h){
-                auto h=desktop::attach(desktop::prepare());
+                auto h=desktop::attach(desktop::prepare(),selectedBounds());
                 if(h)createView(wall,h,active);
                 showState();
             }
-            bool next=autoPause&&desktop::fullScreen();
-            if(next!=blocked){blocked=next;configure();showState();}
+            bool saving=pauseBattery&&preferences::onBattery();
+            bool next=saving||(autoPause&&desktop::fullScreen(monitors,choice));
+            if(next!=blocked||saving!=batteryBlocked){
+                batteryBlocked=saving;blocked=next;configure();showState();
+            }
         }
     }
     if(old!=waiting)showState();
     if(wall.web&&!loaded&&!paused()){
         auto gen=wall.generation;
         if(++age>=30){webError(false,gen);return;}
-        wall.web->ExecuteScript(L"window.mistError?'error':(window.mistReady??(document.querySelector('canvas')?.width>300))",
+        wall.web->ExecuteScript(L"window.morimensError?'error':(window.morimensReady??(document.querySelector('canvas')?.width>300))",
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>([gen](HRESULT,LPCWSTR json)->HRESULT{
                 if(gen==wall.generation&&json){
                     if(!wcscmp(json,L"true")){loaded=true;showState();}
@@ -294,13 +317,14 @@ void reconcile(){
 void present(){
     if(!panel.h&&env)createView(panel,frame,L"");
     ShowWindow(frame,IsIconic(frame)?SW_RESTORE:SW_SHOW);
+    if(!IsWindowVisible(frame))ShowWindow(frame,SW_SHOW);
     SetForegroundWindow(frame);
 }
 void tray(DWORD mode){
     NOTIFYICONDATAW ni{sizeof(ni)};
     ni.hWnd=frame;ni.uID=1;ni.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     ni.hIcon=icon;ni.uCallbackMessage=Tray;
-    wcscpy_s(ni.szTip,L"雾景 · Mist Wallpaper");
+    wcscpy_s(ni.szTip,L"MorimensWallpaper");
     Shell_NotifyIconW(mode,&ni);
 }
 void exitApp(){
@@ -316,7 +340,7 @@ void reconcilePreview(const wstring& id){
     if(!id.empty()){
         auto bounds=desktop::screen();
         int w=std::min(1080L,(bounds.right-bounds.left)*3/4);
-        auto h=CreateWindowExW(0,L"MistSurface",(title(id)+L" · 窗口预览").c_str(),
+        auto h=CreateWindowExW(0,L"MorimensSurface",(title(id)+L" · 窗口预览").c_str(),
              WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,w,w*9/16+40,
              nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
         if(h){
@@ -351,13 +375,13 @@ void handle(const wstring& command){
     auto v=findItem(arg);
     if(cmd==L"ready"){panelReady=true;showState();return;}
     if(cmd==L"quit"){exitApp();return;}
-    if(cmd==L"repo"){ShellExecuteW(frame,L"open",L"https://github.com/Bald-Potato/MistWallpaper",nullptr,nullptr,SW_SHOW);return;}
+    if(cmd==L"repo"){ShellExecuteW(frame,L"open",L"https://github.com/Bald-Potato/MorimensWallpaper",nullptr,nullptr,SW_SHOW);return;}
     if(cmd==L"folder"){ShellExecuteW(frame,L"open",library.c_str(),nullptr,nullptr,SW_SHOW);return;}
     if(cmd==L"sync"){startJob(nullptr);return;}
     if(cmd==L"get"&&v){startJob(v);return;}
     if(cmd==L"remove"&&v&&v->id!=active&&busy.empty()){
         if(MessageBoxW(frame,(L"移除本地的"+v->title+L"？可以随时重新下载。").c_str(),
-            L"雾景",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
+            L"Morimens",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
             if(preview==arg)reconcilePreview(L"");
             if(DeleteFileW(v->path().c_str())||GetLastError()==ERROR_FILE_NOT_FOUND){
                 local.erase(arg);save((L"sha_"+arg).c_str(),L"");note=L"已移除本地壁纸。";
@@ -382,6 +406,27 @@ void handle(const wstring& command){
         if(preview.empty())manualPause=!manualPause;
         else previewPause=!previewPause;
     }
+    if(cmd==L"identify"){displays::identify(monitors,frame);return;}
+    if(cmd==L"display"){
+        bool valid=arg==L"primary"||arg==L"span";
+        for(auto& screen:monitors)if(screen.key==arg)valid=true;
+        if(valid&&choice!=arg){
+            choice=arg;save(L"display",choice);failed=false;
+            if(preview.empty())resetWall();
+            note.clear();
+        }
+    }
+    if(cmd==L"battery"){pauseBattery=!pauseBattery;save(L"battery",pauseBattery?L"1":L"0");}
+    if(cmd==L"login"){
+        bool enabled=preferences::setLogin(!startLogin);
+        startLogin=preferences::startsAtLogin();
+        note=enabled?(startLogin?L"登录时将从当前路径启动。移动程序后请重新开启。":L"已关闭登录启动。"):
+            L"无法修改登录启动项，请检查程序路径长度和系统权限。";
+    }
+    if(cmd==L"light"){
+        int value=_wtoi(arg.c_str());
+        if(value>=20&&value<=100){brightness=value;save(L"brightness",arg);}
+    }
     if(cmd==L"fit"){fill=!fill;save(L"fill",fill?L"1":L"0");}
     if(cmd==L"auto"){autoPause=!autoPause;save(L"auto",autoPause?L"1":L"0");}
     if(cmd==L"mouse"){mouse=!mouse;save(L"mouse",mouse?L"1":L"0");}
@@ -390,7 +435,7 @@ void handle(const wstring& command){
     configure();showState();
 }
 LRESULT CALLBACK surfaceProc(HWND h,UINT m,WPARAM w,LPARAM l){
-    if(m==WM_CLOSE&&h==wall.h){enqueue(L"endpreview");return 0;}
+    if(m==WM_CLOSE&&h==wall.h&&!preview.empty()){enqueue(L"endpreview");return 0;}
     if(m==WM_SIZE&&h==wall.h)wall.size();
     if(m==WM_NCHITTEST&&(GetWindowLongW(h,GWL_STYLE)&WS_CHILD))return HTTRANSPARENT;
     if(m==WM_DPICHANGED&&h==wall.h){
@@ -412,8 +457,13 @@ LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
         if(panel.ctl)panel.ctl->NotifyParentWindowPositionChanged();
         return 0;
     }
+    case WM_POWERBROADCAST:
+        if(w==PBT_APMPOWERSTATUSCHANGE||w==PBT_APMRESUMEAUTOMATIC)reconcile();
+        return TRUE;
     case WM_DISPLAYCHANGE:case Recheck:
-        if(preview.empty()){resetWall();reconcile();}return 0;
+        monitors=displays::enumerate();
+        if(preview.empty()){resetWall();failed=false;reconcile();}
+        showState();return 0;
     case WM_GETMINMAXINFO:{
         auto mi=(MINMAXINFO*)l;
         mi->ptMinTrackSize={520,430};return 0;
@@ -435,7 +485,7 @@ LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
     case Complete:jobDone();return 0;
     case ViewError:
         if(w&&l==panel.generation){
-            MessageBoxW(h,L"无法打开主界面，请修复 Microsoft Edge WebView2 Runtime。",L"雾景",MB_ICONERROR);
+            MessageBoxW(h,L"无法打开主界面，请修复 Microsoft Edge WebView2 Runtime。",L"Morimens",MB_ICONERROR);
             exitApp();
         }else if(!w&&l==wall.generation){
             bool wasPreview=!preview.empty();preview.clear();resetWall();
@@ -447,10 +497,10 @@ LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
         if(l==WM_LBUTTONUP){present();return 0;}
         if(l==WM_RBUTTONUP){
             HMENU menu=CreatePopupMenu();
-            AppendMenuW(menu,MF_STRING,1,L"打开雾景");
+            AppendMenuW(menu,MF_STRING,1,L"打开 Morimens");
             AppendMenuW(menu,MF_STRING|((preview.empty()&&(active.empty()||waiting))?MF_GRAYED:0),2,(preview.empty()?manualPause:previewPause)?L"继续播放":L"暂停播放");
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-            AppendMenuW(menu,MF_STRING,3,L"退出雾景");
+            AppendMenuW(menu,MF_STRING,3,L"退出 Morimens");
             POINT pt;GetCursorPos(&pt);SetForegroundWindow(h);
             auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
             DestroyMenu(menu);
@@ -463,13 +513,13 @@ LRESULT CALLBACK mainProc(HWND h,UINT m,WPARAM w,LPARAM l){
     return DefWindowProcW(h,m,w,l);
 }
 void missingRuntime(){
-    if(MessageBoxW(frame,L"雾景需要 Microsoft Edge WebView2 Runtime。是否打开微软官网下载页？",
-        L"雾景",MB_YESNO|MB_ICONINFORMATION)==IDYES)
+    if(MessageBoxW(frame,L"Morimens 需要 Microsoft Edge WebView2 Runtime。是否打开微软官网下载页？",
+        L"Morimens",MB_YESNO|MB_ICONINFORMATION)==IDYES)
         ShellExecuteW(nullptr,L"open",L"https://developer.microsoft.com/microsoft-edge/webview2/",nullptr,nullptr,SW_SHOW);
     exitApp();
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
-    auto lock=CreateMutexW(nullptr,FALSE,L"Local\\MistWallpaper.BaldPotato");
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
+    auto lock=CreateMutexW(nullptr,FALSE,L"Local\\MorimensWallpaper.BaldPotato");
     if(!lock||GetLastError()==ERROR_ALREADY_EXISTS){
         auto h=FindWindowW(appClass,nullptr);
         if(h)PostMessageW(h,Tray,0,WM_LBUTTONUP);
@@ -479,32 +529,35 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
     PWSTR dir=nullptr;
     if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&dir)))return 1;
-    home=fs::path(dir)/L"MistWallpaper";CoTaskMemFree(dir);
+    home=fs::path(dir)/L"MorimensWallpaper";CoTaskMemFree(dir);
     library=home/L"library";
     try{fs::create_directories(library);readPrefs();}
-    catch(...){MessageBoxW(nullptr,L"无法访问本地壁纸目录。",L"雾景",MB_ICONERROR);return 1;}
+    catch(...){MessageBoxW(nullptr,L"无法访问本地壁纸目录。",L"Morimens",MB_ICONERROR);return 1;}
     icon=LoadIconW(instance,MAKEINTRESOURCEW(1));
     WNDCLASSEXW wc{sizeof(wc)};
     wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.hIcon=icon;wc.lpszClassName=appClass;wc.lpfnWndProc=mainProc;
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     RegisterClassExW(&wc);
-    wc.lpfnWndProc=surfaceProc;wc.lpszClassName=L"MistSurface";
+    wc.lpfnWndProc=displays::badgeProc;wc.lpszClassName=L"MorimensDisplayBadge";
+    RegisterClassExW(&wc);
+    wc.lpfnWndProc=surfaceProc;wc.lpszClassName=L"MorimensSurface";
     RegisterClassExW(&wc);
     RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
-    int w=std::min<int>(MulDiv(890,GetDpiForSystem(),96),work.right-work.left);
-    int h=std::min<int>(MulDiv(650,GetDpiForSystem(),96),work.bottom-work.top);
-    frame=CreateWindowExW(0,appClass,L"雾景 · Mist Wallpaper",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+    int w=std::min<int>(MulDiv(900,GetDpiForSystem(),96),work.right-work.left);
+    int h=std::min<int>(MulDiv(714,GetDpiForSystem(),96),work.bottom-work.top);
+    frame=CreateWindowExW(0,appClass,L"MorimensWallpaper",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
         (work.left+work.right-w)/2,(work.top+work.bottom-h)/2,w,h,nullptr,nullptr,instance,nullptr);
     if(!frame)return 1;
     taskbar=RegisterWindowMessageW(L"TaskbarCreated");
-    tray(NIM_ADD);present();
+    tray(NIM_ADD);
+    if(active.empty()||wcscmp(args,L"--tray"))present();
     auto hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,(home/L"WebView2").c_str(),nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
           [](HRESULT hr,ICoreWebView2Environment* e)->HRESULT{
             if(quitting)return S_OK;
             if(FAILED(hr)||!e){missingRuntime();return S_OK;}
-            env=e;createView(panel,frame,L"");
+            env=e;if(IsWindowVisible(frame))createView(panel,frame,L"");
             reconcile();SetTimer(frame,Watch,1200,nullptr);
             return S_OK;
         }).Get());
